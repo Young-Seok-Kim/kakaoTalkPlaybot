@@ -45,14 +45,31 @@ class PlayBotAccessibilityService : AccessibilityService() {
     }
 
     private fun isTargetReached(rootNode: AccessibilityNodeInfo, target: Int): Boolean {
-        // 화면 전체에서 "[+숫자]" 패턴을 찾습니다.
-        // 카톡 텍스트 내에 "[+10]" 같은 형식이 포함되어 있는지 체크
-        val allNodes = rootNode.findAccessibilityNodeInfosByText("[+")
-        for (node in allNodes) {
+        // 1. 화면의 모든 노드를 검사하여 숫자를 찾습니다.
+        val queue = mutableListOf<AccessibilityNodeInfo>()
+        queue.add(rootNode)
+
+        while (queue.isNotEmpty()) {
+            val node = queue.removeAt(0)
             val text = node.text?.toString() ?: ""
-            // 정규식으로 숫자 추출
-            val currentLevel = Regex("""\[\+(\d+)]""").find(text)?.groupValues?.get(1)?.toIntOrNull()
-            if (currentLevel != null && currentLevel >= target) return true
+
+            // 2. "[+숫자]" 패턴을 더 정밀하게 찾습니다. (공백 포함 가능성 대비)
+            if (text.contains("[+")) {
+                val match = Regex("""\[\+\s?(\d+)\]""").find(text)
+                val currentLevel = match?.groupValues?.get(1)?.toIntOrNull()
+
+                if (currentLevel != null) {
+                    Log.d("PlayBot", "현재 수치 확인: $currentLevel (목표: $target)")
+                    if (currentLevel >= target) {
+                        return true // 목표치 도달 시 즉시 true 반환
+                    }
+                }
+            }
+
+            // 자식 노드들을 큐에 추가 (전수 조사)
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
         }
         return false
     }
